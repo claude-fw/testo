@@ -73,9 +73,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
     func opzione(_ k: String, _ base: Bool = false) -> Bool { D.object(forKey: k) as? Bool ?? base }
     func cambia(_ k: String, _ base: Bool = false) { D.set(!opzione(k, base), forKey: k) }
 
+    /// Finestra e icona servono già qui: se Testo è chiuso, testo://… arriva prima di didFinishLaunching.
+    func applicationWillFinishLaunching(_ n: Notification) { creaFinestra(); creaIcona() }
+
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.setActivationPolicy(.accessory)  // niente icona nel Dock
-        creaFinestra(); creaIcona(); creaScorciatoia()
+        creaScorciatoia()
         let ws = NSWorkspace.shared.notificationCenter
         let eSpotify = { (n: Notification) in
             (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier == SPOTIFY
@@ -102,8 +105,17 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
             switch u.host {
             case "nascondi": nascondi()
             case "cambia": toggle()
-            case "standby": mostra(attiva: true); web.evaluateJavaScript("window.standby&&standby(true)")
+            case "standby": mostra(attiva: true); standbyQuandoPronta()
             default: mostra(attiva: true)
+            }
+        }
+    }
+
+    /// All'avvio la pagina può non essere ancora caricata: riprova finché è pronta.
+    func standbyQuandoPronta(_ tentativi: Int = 30) {
+        web.evaluateJavaScript("!!(window.standby&&(standby(true),1))") { [weak self] ok, _ in
+            if ok as? Bool != true && tentativi > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self?.standbyQuandoPronta(tentativi - 1) }
             }
         }
     }
